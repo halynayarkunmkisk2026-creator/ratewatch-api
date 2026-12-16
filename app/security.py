@@ -1,12 +1,17 @@
 import hashlib
 import secrets
 
-from fastapi import Depends, Header, HTTPException, Request
+from fastapi import Depends, HTTPException, Request, Security
+from fastapi.security import APIKeyHeader
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .database import get_db
 from .models import ApiKey
+
+
+# Оголошення схеми безпеки: у Swagger з'являється кнопка Authorize для X-API-Key
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False, description="API-ключ")
 
 
 def hash_key(raw_key: str) -> str:
@@ -20,7 +25,7 @@ def generate_key() -> str:
 
 def get_current_key(
     request: Request,
-    x_api_key: str = Header(default=None, description="API-ключ"),
+    x_api_key: str = Security(api_key_header),
     db: Session = Depends(get_db),
 ) -> ApiKey:
     """Автентифікація: без ключа, з невідомим або відкликаним ключем відповідь 401."""
