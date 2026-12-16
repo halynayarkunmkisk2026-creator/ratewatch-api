@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from typing import Optional
 
 from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -36,7 +37,7 @@ class WatchItem(Base):
     currency: Mapped[str] = mapped_column(String(3))
     direction: Mapped[str] = mapped_column(String(5))  # above | below
     threshold: Mapped[float] = mapped_column(Float)
-    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    note: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     owner: Mapped[ApiKey] = relationship(back_populates="watch_items")
@@ -62,8 +63,8 @@ class RequestLog(Base):
     __tablename__ = "request_logs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    key_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    key_prefix: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    key_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    key_prefix: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)
     method: Mapped[str] = mapped_column(String(10))
     path: Mapped[str] = mapped_column(String(200))
     status: Mapped[int] = mapped_column(Integer)
