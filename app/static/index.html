@@ -1,1 +1,157 @@
-<html></html>
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RateWatch: курси НБУ</title>
+<style>
+  :root { --bg:#f5f7fa; --card:#fff; --ink:#1c2430; --mute:#6b7685; --line:#e3e8ef; --acc:#1f6feb; --ok:#1a7f37; --bad:#cf222e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#12304f; color:#fff; padding:14px 20px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  header h1 { margin:0; font-size:19px; flex:1; }
+  header input { width:280px; max-width:100%; }
+  main { max-width:1000px; margin:20px auto; padding:0 16px; display:grid; gap:16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  h2 { margin:0 0 10px; font-size:16px; }
+  input, select, button { font:inherit; padding:7px 10px; border:1px solid var(--line); border-radius:7px; }
+  button { background:var(--acc); color:#fff; border-color:var(--acc); cursor:pointer; }
+  button.ghost { background:#fff; color:var(--ink); border-color:var(--line); }
+  button.danger { background:#fff; color:var(--bad); border-color:var(--bad); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--mute); font-weight:600; font-size:13px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+  .mute { color:var(--mute); font-size:13px; }
+  .badge { padding:2px 8px; border-radius:20px; font-size:12px; }
+  .on { background:#ffebe9; color:var(--bad); } .off { background:#dafbe1; color:var(--ok); }
+  #msg { padding:10px 14px; border-radius:8px; display:none; }
+  #msg.err { display:block; background:#ffebe9; color:var(--bad); } #msg.info { display:block; background:#ddf4ff; color:#0550ae; }
+  .scroll { max-height:320px; overflow:auto; }
+  svg { width:100%; height:180px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>RateWatch: офіційні курси НБУ</h1>
+  <input id="key" type="password" placeholder="Ваш API-ключ (X-API-Key)">
+  <button id="save">Зберегти ключ</button>
+  <a class="mute" style="color:#cde" href="/docs" target="_blank">Swagger</a>
+</header>
+<main>
+  <div id="msg"></div>
+
+  <section>
+    <h2>Курси на сьогодні <span id="stale" class="mute"></span></h2>
+    <div class="row"><input id="filter" placeholder="Пошук: USD, євро…"><button class="ghost" id="reload">Оновити</button></div>
+    <div class="scroll"><table><thead><tr><th>Код</th><th>Валюта</th><th>Курс, ₴</th><th>Дата</th><th></th></tr></thead><tbody id="rates"></tbody></table></div>
+  </section>
+
+  <section>
+    <h2>Динаміка курсу</h2>
+    <div class="row"><b id="histTitle">Оберіть валюту у таблиці</b>
+      <select id="days"><option>7</option><option selected>14</option><option>30</option></select>
+      <span class="mute" id="stats"></span></div>
+    <svg id="chart" viewBox="0 0 800 180" preserveAspectRatio="none"></svg>
+  </section>
+
+  <section>
+    <h2>Конвертер</h2>
+    <div class="row">
+      <input id="amount" type="number" value="100" min="0" style="width:110px">
+      <input id="from" value="USD" maxlength="3" style="width:70px"> →
+      <input id="to" value="UAH" maxlength="3" style="width:70px">
+      <button id="conv">Порахувати</button><b id="convRes"></b>
+    </div>
+  </section>
+
+  <section>
+    <h2>Мій список спостереження</h2>
+    <div class="row">
+      <input id="wCur" placeholder="Валюта" maxlength="3" style="width:90px">
+      <select id="wDir"><option value="above">вище за</option><option value="below">нижче за</option></select>
+      <input id="wThr" type="number" step="0.01" placeholder="Поріг, ₴" style="width:110px">
+      <input id="wNote" placeholder="Примітка" style="flex:1;min-width:120px">
+      <button id="wAdd">Додати</button>
+    </div>
+    <table><thead><tr><th>Умова</th><th>Поточний курс</th><th>Стан</th><th>Примітка</th><th></th></tr></thead><tbody id="watch"></tbody></table>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const API = location.origin;  // UI віддається тим самим сервером
+let key = localStorage.getItem('rw_key') || '';
+$('key').value = key;
+
+function say(text, cls) { const m = $('msg'); m.textContent = text; m.className = text ? cls : ''; }
+
+async function api(path, opts = {}) {
+  if (!key) { say('Введіть API-ключ угорі сторінки', 'err'); throw new Error('no key'); }
+  const r = await fetch(API + path, { ...opts, headers: { 'X-API-Key': key, 'Content-Type': 'application/json' } });
+  if (r.status === 204) return null;
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const detail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
+    say(`Помилка ${r.status}: ${detail}`, 'err');
+    throw new Error(detail);
+  }
+  say('', '');
+  return data;
+}
+
+let allRates = [];
+async function loadRates() {
+  const d = await api('/api/rates');
+  allRates = d.rates;
+  $('stale').textContent = d.stale ? '(НБУ недоступний: показано збережені дані)' : `(джерело: ${d.source})`;
+  renderRates();
+}
+function renderRates() {
+  const f = $('filter').value.trim().toLowerCase();
+  $('rates').innerHTML = allRates.filter(r => !f || r.currency.toLowerCase().includes(f) || r.name.toLowerCase().includes(f))
+    .map(r => `<tr><td><b>${r.currency}</b></td><td>${r.name}</td><td>${r.rate.toFixed(4)}</td><td>${r.rate_date}</td>
+    <td><button class="ghost" onclick="showHistory('${r.currency}')">Графік</button></td></tr>`).join('');
+}
+
+async function showHistory(code) {
+  const days = $('days').value;
+  $('histTitle').textContent = code; $('histTitle').dataset.code = code;
+  const [h, s] = await Promise.all([api(`/api/rates/${code}/history?days=${days}`), api(`/api/rates/${code}/stats?days=${days}`)]);
+  $('stats').textContent = `мін ${s.min} · макс ${s.max} · середнє ${s.avg} · зміна ${s.change_percent}%`;
+  const v = h.points.map(p => p.rate), lo = Math.min(...v), hi = Math.max(...v), span = (hi - lo) || 1;
+  const pts = v.map((y, i) => `${(i / Math.max(v.length - 1, 1)) * 780 + 10},${165 - ((y - lo) / span) * 150}`).join(' ');
+  $('chart').innerHTML = `<polyline points="${pts}" fill="none" stroke="#1f6feb" stroke-width="2.5"/>` +
+    v.map((y, i) => `<circle cx="${(i / Math.max(v.length - 1, 1)) * 780 + 10}" cy="${165 - ((y - lo) / span) * 150}" r="3" fill="#1f6feb"/>`).join('');
+}
+
+async function loadWatch() {
+  const list = await api('/api/alerts');
+  $('watch').innerHTML = list.map(a => `<tr>
+    <td><b>${a.item.currency}</b> ${a.item.direction === 'above' ? 'вище' : 'нижче'} ${a.item.threshold}</td>
+    <td>${a.current_rate ?? '—'}</td>
+    <td><span class="badge ${a.triggered ? 'on' : 'off'}">${a.triggered ? 'спрацювало' : 'у нормі'}</span></td>
+    <td>${a.item.note ?? ''}</td>
+    <td><button class="danger" onclick="delItem(${a.item.id})">Видалити</button></td></tr>`).join('')
+    || '<tr><td colspan="5" class="mute">Список порожній</td></tr>';
+}
+async function delItem(id) { await api('/api/watchlist/' + id, { method: 'DELETE' }); loadWatch(); }
+
+$('save').onclick = () => { key = $('key').value.trim(); localStorage.setItem('rw_key', key); init(); };
+$('reload').onclick = loadRates;
+$('filter').oninput = renderRates;
+$('days').onchange = () => { const c = $('histTitle').dataset.code; if (c) showHistory(c); };
+$('conv').onclick = async () => {
+  const q = new URLSearchParams({ from: $('from').value, to: $('to').value, amount: $('amount').value });
+  const d = await api('/api/rates/convert?' + q);
+  $('convRes').textContent = `${d.amount} ${d.from} = ${d.result} ${d.to}`;
+};
+$('wAdd').onclick = async () => {
+  await api('/api/watchlist', { method: 'POST', body: JSON.stringify({
+    currency: $('wCur').value, direction: $('wDir').value, threshold: parseFloat($('wThr').value), note: $('wNote').value || null }) });
+  $('wNote').value = ''; loadWatch();
+};
+function init() { if (key) { loadRates().then(loadWatch).catch(() => {}); } else say('Введіть API-ключ угорі сторінки', 'info'); }
+init();
+</script>
+</body>
+</html>
