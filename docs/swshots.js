@@ -1,8 +1,8 @@
 const puppeteer = require('puppeteer-core');
 const fs = require('fs');
 const OUT = process.env.HOME + '/Desktop/RateWatch/docs/screenshots/';
-const ADMIN = 'rw_admin_demo_key_change_me';
-const BASE = 'http://localhost:8000';
+const ADMIN = fs.readFileSync('adminkey.txt','utf8').trim();
+const BASE = 'https://api.halyna-yarkun.politechlinux.webuniverseua.com';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
