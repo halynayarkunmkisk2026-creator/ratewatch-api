@@ -1,5 +1,7 @@
 # Розгортання на Ubuntu Server
 
+Розгорнуто: https://api.halyna-yarkun.politechlinux.webuniverseua.com (Swagger: /docs, версія: /version).
+
 Передумова (запис створює викладач разом із виданням піддомену): DNS-запис `A` для `api.halyna-yarkun.politechlinux.webuniverseua.com` вказує на IP сервера.
 
 ```bash
